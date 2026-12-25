@@ -1,0 +1,564 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>All of French paperwork, in one picture</title>
+<meta name="description" content="An interactive map of 2,918 official French administrative guides and the 15,931 links between them. Zoom in, search, follow a life event, or connect any two guides.">
+<meta name="author" content="Youssef Khazal">
+<link rel="canonical" href="https://french-paperwork-map.netlify.app/">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<meta property="og:type" content="website">
+<meta property="og:title" content="All of French paperwork, in one picture">
+<meta property="og:description" content="2,918 official guides, 15,931 links. Zoom in, search, or connect any two guides.">
+<meta property="og:url" content="https://french-paperwork-map.netlify.app/">
+<meta property="og:image" content="https://french-paperwork-map.netlify.app/preview.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A glowing map of French administrative guides, coloured by area">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="fonts/fonts.css">
+<style>
+/* Idea: carbon paper. The ground is the indigo of a carbon sheet, each guide is a light that turns
+   into a sheet of paper when you come close, and details open on a pale form. */
+:root{color-scheme:dark;--bg:#0c0d26;--ink:#f1f2fb;--soft:#b3b7da;--line:#34386a;--lift:#171a3d;
+--form:#eef1e6;--fink:#1b1d33;--fsoft:#5a5e74;--fline:#c9cfbd;--red:#c8321f;
+--disp:"Familjen Grotesk","Trebuchet MS",sans-serif;--text:"Instrument Sans","Segoe UI",system-ui,sans-serif}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 var(--text);overflow:hidden}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0;padding:0;text-align:start}
+:focus-visible{outline:2px solid #fff;outline-offset:2px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#gl,#tx{position:fixed;inset:0;width:100%;height:100%;display:block}
+#gl{touch-action:none;cursor:grab}#gl.drag{cursor:grabbing}#gl.hot{cursor:pointer}
+#tx{pointer-events:none}
+</style>
+<canvas id="gl" tabindex="0" role="application" aria-label="Map of guides. Drag to move, scroll to zoom. Use the search box to reach every guide."></canvas>
+<canvas id="tx" aria-hidden="true"></canvas>
+
+<style>
+#top{position:fixed;left:24px;top:20px;width:340px;z-index:2;pointer-events:none}
+#top>*{pointer-events:auto}
+h1{font:600 36px/1.05 var(--disp);letter-spacing:-.01em;margin:0 0 10px;text-wrap:balance}
+#sub{color:var(--soft);margin:0 0 16px;font-size:15px;max-width:32ch}
+#intro{overflow:hidden;max-height:260px;transition:max-height .6s,opacity .4s}
+.busy #intro,.deep #intro{max-height:0;opacity:0}
+#find{position:relative}
+#q{width:100%;height:46px;border-radius:6px;border:1px solid var(--line);background:#12143af2;padding:0 44px 0 14px;font-size:16px}
+#q::-webkit-search-cancel-button{display:none}#q::placeholder{color:#a0a5cf}#q:focus{border-color:#8f97e6;outline:none}
+#qx{position:absolute;right:1px;top:1px;width:44px;height:44px;display:grid;place-items:center;color:var(--soft)}
+#hits{list-style:none;margin:6px 0 0;padding:4px;background:#12143af7;border:1px solid var(--line);border-radius:6px;max-height:min(52vh,430px);overflow:auto}
+#hits button{display:grid;grid-template-columns:10px 1fr;gap:10px;width:100%;padding:9px 10px;border-radius:4px;font-size:15px;line-height:1.3;min-height:44px;align-items:center}
+#hits button:hover,#hits .on button{background:#272b62}
+#hits i{width:8px;height:8px;border-radius:50%}
+#hits p{margin:8px 10px;color:var(--soft);font-size:14px}
+#acts{display:grid;grid-template-columns:auto auto;justify-content:start;gap:8px;margin-top:10px}
+.pill{text-align:center;height:44px;padding:0 16px;border-radius:6px;background:var(--lift);border:1px solid var(--line);font-weight:500;font-size:15px;white-space:nowrap}
+.pill:hover{background:#272b62}
+.pill.main{background:var(--ink);color:var(--bg);border-color:var(--ink)}.pill.main:hover{background:#fff}
+</style>
+<div id="top">
+  <div id="intro">
+    <h1 data-t="title">All of French paperwork, in one picture</h1>
+    <p id="sub"></p>
+  </div>
+  <div id="find">
+    <input id="q" type="search" role="combobox" aria-expanded="false" aria-controls="hits" autocomplete="off" spellcheck="false" data-tp="ph" placeholder="passport, rent, retirement…" aria-label="Search the guides">
+    <button id="qx" hidden aria-label="Clear"><svg width="14" height="14" viewBox="0 0 14 14" stroke="currentColor" stroke-width="1.8"><path d="M2 2l10 10M12 2L2 12"/></svg></button>
+    <ul id="hits" role="listbox" hidden></ul>
+  </div>
+  <div id="acts">
+    <button class="pill main" id="bLife" data-t="life">Life events</button>
+    <button class="pill" id="bConn" data-t="conn">Connect two guides</button>
+    <button class="pill" id="bNew" data-t="fresh">Updated in 2026</button>
+    <button class="pill" id="bTour" data-t="tour">Take the tour</button>
+  </div>
+</div>
+
+<style>
+#card{position:fixed;z-index:3;right:20px;top:20px;bottom:20px;width:372px;background:var(--form);color:var(--fink);border-radius:4px;display:flex;flex-direction:column;
+transform:translateX(calc(100% + 40px));visibility:hidden;transition:transform .55s cubic-bezier(.2,.8,.2,1),visibility 0s .55s;box-shadow:0 18px 60px #0007}
+#card.open{transform:none;visibility:visible;transition:transform .55s cubic-bezier(.2,.8,.2,1),visibility 0s}
+#card :focus-visible{outline-color:var(--fink)}
+#bar{display:flex;align-items:center;gap:4px;border-bottom:1px solid var(--fline);padding:4px 4px 4px 20px;flex:none}
+#where{flex:1;font-size:14px;color:var(--fsoft);line-height:1.3;padding-block:8px}
+#where button{text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--fline)}#where button:hover{color:var(--fink)}
+.ico{width:44px;height:44px;display:grid;place-items:center;border-radius:4px;flex:none}
+#card .ico:hover{background:#dde2d1}
+#body{overflow:auto;padding:18px 20px 28px;flex:1;overscroll-behavior:contain}
+#body h2{font:600 25px/1.14 var(--disp);margin:0 0 10px;overflow-wrap:break-word}
+#body p{margin:0 0 14px}
+#body h3{font:600 17px/1.25 var(--disp);margin:24px 0 6px}
+.facts{display:grid;grid-template-columns:repeat(3,auto);justify-content:space-between;gap:12px;border-block:1px solid var(--fline);padding:12px 0;margin:0 0 16px}
+.facts b{display:block;font:600 21px/1.1 var(--disp)}.facts span{font-size:13px;color:var(--fsoft)}
+.go{display:flex;flex-wrap:wrap;gap:8px}
+.go a,.go button{display:inline-flex;align-items:center;min-height:44px;padding:0 15px;border-radius:4px;font-weight:600;font-size:15px;text-decoration:none;border:1px solid var(--fink)}
+.go a{color:var(--fink)}.go .p{background:var(--red);border-color:var(--red);color:#fff}.go .p:hover{background:#a92716}
+.go button:hover{background:#dde2d1}
+.rows{list-style:none;margin:0;padding:0}
+.rows button{display:grid;grid-template-columns:12px 1fr auto;gap:10px;align-items:center;width:100%;min-height:44px;padding:8px 0;border-bottom:1px solid var(--fline);font-size:15px;line-height:1.3}
+.rows button:hover{background:#e2e7d7}
+.rows i{width:10px;height:10px;border-radius:50%;box-shadow:0 0 0 1px #0002}
+.rows em{font-style:normal;color:var(--fsoft);font-size:14px}
+.rows .now{background:#fff;box-shadow:-8px 0 0 #fff,8px 0 0 #fff}
+.big{font:600 19px/1.25 var(--disp)}#body .big{margin-bottom:10px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 14px}.chips button{min-height:44px;padding:0 13px;border:1px solid var(--fline);border-radius:22px;font-size:15px;background:#fff8}
+.chips button:hover{border-color:var(--fink)}.chips [aria-pressed=true]{background:var(--fink);border-color:var(--fink);color:var(--form)}
+.ends{display:grid;gap:8px;margin-bottom:20px}.end{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;border:1px solid var(--fline);background:#fff9;border-radius:4px;padding-left:12px}
+.end>span{font-size:14px;color:var(--fsoft)}.end .val{padding:10px 0;font-weight:600;font-size:15px;line-height:1.3;min-height:44px}.end .ico{font-size:22px}
+.end input{grid-column:2/4;height:44px;border:0;background:none;font-size:16px;padding:0 8px;outline-offset:-2px}.end .rows{grid-column:1/4;padding:0 12px 0 0;max-height:240px;overflow:auto}
+.chain{margin:18px 0 14px}.chain li{position:relative}.chain li:not(:last-child)::after{content:"";position:absolute;left:5px;top:50%;height:100%;width:0;border-left:2px dotted #8a8f9f;z-index:1}.chain i{position:relative;z-index:2}
+.barr{display:grid;grid-template-columns:1fr auto;gap:3px 10px;width:100%;padding:7px 0;font-size:15px}.barr>i{grid-column:1/3;height:8px;background:#d6dcc8;display:block}.barr>i>i{display:block;height:100%;background:var(--fink)}.barr:hover>i>i{background:var(--red)}
+.more{min-height:44px;font-weight:600;text-decoration:underline;text-underline-offset:3px}
+.note{margin:12px 0 0!important}.fr{color:var(--fsoft);font-size:14px}
+</style>
+<aside id="card" aria-label="Details">
+  <div id="bar">
+    <div id="where"></div>
+    <button class="ico" id="back" hidden aria-label="Back"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M11 3L5 9l6 6"/></svg></button>
+    <button class="ico" id="close" aria-label="Close"><svg width="16" height="16" viewBox="0 0 14 14" stroke="currentColor" stroke-width="1.6"><path d="M2 2l10 10M12 2L2 12"/></svg></button>
+  </div>
+  <div id="body"></div>
+</aside>
+
+<style>
+#tourbox{position:fixed;z-index:3;left:50%;bottom:28px;width:min(560px,calc(100vw - 32px));margin-left:calc(min(560px,100vw - 32px)/-2);background:var(--form);color:var(--fink);border-radius:4px;padding:20px 22px;box-shadow:0 18px 60px #0007}
+#tourbox :focus-visible{outline-color:var(--fink)}
+#tourbox h2{font:600 26px/1.12 var(--disp);margin:0 0 6px;text-wrap:balance}#tourbox p{margin:0 0 14px}
+#tourbox div{display:flex;gap:8px;align-items:center}
+#tstep{flex:1;color:var(--fsoft);font-size:14px}
+#tourbox button{min-height:44px;padding:0 16px;border-radius:4px;border:1px solid var(--fink);font-weight:600;font-size:15px}
+#tourbox .p{background:var(--fink);color:var(--form)}
+#zoom{position:fixed;z-index:2;right:20px;bottom:20px;display:grid;gap:6px;transition:right .5s}
+#zoom button{width:44px;height:44px;display:grid;place-items:center;border-radius:6px;background:var(--lift);border:1px solid var(--line)}
+#zoom button:hover{background:#272b62}
+.carded #zoom{right:412px}
+#foot{position:fixed;z-index:2;left:24px;bottom:14px;font-size:13px;color:var(--soft);display:flex;gap:16px;align-items:center}
+#foot button{min-height:44px;text-shadow:0 0 6px var(--bg),0 0 3px var(--bg),0 0 12px var(--bg);color:#d5d8f2;text-decoration:underline;text-underline-offset:3px}#foot button:hover{color:#fff}
+#load{position:fixed;inset:0;display:grid;place-content:center;text-align:center;color:var(--soft);pointer-events:none;transition:opacity .6s}
+#load.off{opacity:0}
+@media(max-width:1000px){#card{width:340px}.carded #zoom{right:380px}}
+@media(max-width:820px){
+ #top{left:16px;right:16px;top:14px;width:auto;max-width:440px}h1{font-size:30px}
+ #card{left:0;right:0;top:auto;bottom:0;width:auto;height:46%;border-radius:10px 10px 0 0;transform:translateY(105%)}
+ #card.tall{height:86%}
+ .carded #zoom{display:none}#foot{left:16px;bottom:8px}#zoom{right:16px;bottom:16px}
+ .carded #acts,.touring #acts,.touring #find{display:none}
+ .touring #foot,.touring #zoom{display:none}#tourbox{bottom:16px;padding:16px 18px}#tourbox h2{font-size:22px}
+}
+@media(max-width:480px){h1{font-size:27px}#sub{margin-bottom:12px}}
+</style>
+<style>
+/* room for the host's badge in the bottom right corner (about 200 x 64 px) */
+#card{bottom:76px}#zoom{bottom:76px}
+@media(max-width:1000px){#tourbox{bottom:76px}}
+@media(max-width:820px){#card{bottom:0;height:calc(46% + 44px)}#body{margin-bottom:64px}#zoom,#tourbox{bottom:76px}}
+</style>
+<section id="tourbox" hidden aria-live="polite"><h2 id="th"></h2><p id="tp"></p><div><span id="tstep"></span><button id="tq" data-t="stop">Stop</button><button id="tn" class="p"></button></div></section>
+<div id="zoom">
+  <button id="zi" aria-label="Zoom in"><svg width="16" height="16" viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.8"><path d="M8 2v12M2 8h12"/></svg></button>
+  <button id="zo" aria-label="Zoom out"><svg width="16" height="16" viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.8"><path d="M2 8h12"/></svg></button>
+  <button id="zh" aria-label="See the whole map"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4"/></svg></button>
+</div>
+<div id="foot"><button id="lang">Français</button><button id="about" data-t="about">About this map</button></div>
+<noscript><p style="position:fixed;inset:0;z-index:9;margin:0;padding:24px;background:#0c0d26">This map needs JavaScript. The official guides are at <a href="https://www.service-public.gouv.fr" style="color:#fff">service-public.gouv.fr</a>.</p></noscript>
+<div id="load" role="status">Opening the guides…</div>
+
+<script type="module">
+{
+/* ---------- words ---------- */
+const TX={
+en:{title:'All of French paperwork, in one picture',sub:(g,l,w)=>`Each light is one official guide. ${g} guides, ${l} links between them, ${w} million words. Click one to open it.`,
+ph:'passport, rent, retirement…',life:'Life events',tour:'Take the tour',conn:'Connect two guides',fresh:'Updated in 2026',about:'About this map',stop:'Stop',next:'Next',done:'Explore the map',other:'Français',
+words:'words',links:'linked guides',upd:'last updated',read:'Read the official guide',all:'See all its links',near:'Close in meaning, not linked',linked:'Linked guides',more:n=>`Show ${n} more`,
+topics:'Topics',guides:n=>`${n} guides`,area:'Area',lifeT:'What is happening in your life?',lifeP:'Service-Public has a step-by-step guide for these 22 events. Choose one, then your own situation, and the map draws your path.',
+off:'Official life event guide',sends:(n,t)=>`${n} guides across ${t} area${t>1?'s':''}.`,mine:'Choose your situation to keep only your guides.',allc:'The official guide covers every case, so you will not need all of these.',any:'All cases',
+from:'From',to:'To',pickA:'Search, or click a light on the map',swap:'Surprise me',apart:n=>n===1?'Directly linked':`${n} links apart`,avg:'On average, two guides are 4 links apart. The farthest pair is 10.',connP:'Choose any two guides. The map finds the shortest chain of links between them.',follow:'Follow the chain',again:'Follow it again',nochain:'No chain of links joins these two guides.',connG:'Connect to another guide',same:'Choose two different guides.',
+fr1:(a,b)=>`${a} of ${b} guides were updated in 2026`,fr2:'That is almost half of them, up to 25 October. The lights come on in date order.',play:'Play the year',byA:'Share updated, by area',most:'Topics that changed the most',last:'Latest updates',topicK:'Topic',areaK:'Area',prev:'Previous',nextS:'Next guide',whole:'See the whole path',gen:'To start with',none:'No guide matches these words.',
+res:n=>`${n} guides match`,frnote:'The official guide is in French. Your browser can translate the page.',load:'Opening the guides…',fail:'The map could not load. Please reload the page.',nogl:'This browser cannot draw the map (WebGL 2 is needed).',step:(a,b)=>`${a} of ${b}`,
+aboutH:'About this map',aboutB:[
+'Every light is a guide from Service-Public, the French administration’s information site. A brighter, larger light is a longer guide.',
+'Guides that talk about similar things sit close together. A language model turned each text into numbers, and a second method (t-SNE) laid them out on a flat surface. Distances inside a neighbourhood mean something; distances between far areas are only approximate.',
+'The threads are the links that the guides themselves contain. A life event path follows the links of the official “Comment faire si” guide, in the order of its text. When you choose a situation, guides that the text gives only for another situation are removed.',
+'“Connect two guides” finds the shortest chain of links, followed in either direction. 2,814 of the 2,918 guides can all be reached from one another this way.',
+'86 search wizards that contain no guide text are left out. Word counts include every case described in a guide, so one reader needs only a part of it.',
+'The English titles are unofficial automatic translations, made to help you find your way. The guides themselves are in French.'],
+src:'Data: Service-Public (DILA), export of 25 October 2026, Licence Ouverte 2.0. This is a personal project by Youssef Khazal, not an official site. For any decision, read the official guide.',code:'Démarches FR on GitHub'},
+fr:{title:'Toute la paperasse française en une image',sub:(g,l,w)=>`Chaque lumière est une fiche officielle. ${g} fiches, ${l} liens entre elles, ${w} millions de mots. Cliquez pour en ouvrir une.`,
+ph:'passeport, loyer, retraite…',life:'Événements de vie',tour:'Visite guidée',conn:'Relier deux fiches',fresh:'Mises à jour 2026',about:'À propos',stop:'Arrêter',next:'Suivant',done:'Explorer la carte',other:'English',
+words:'mots',links:'fiches liées',upd:'mise à jour',read:'Lire la fiche officielle',all:'Voir tous ses liens',near:'Proches par le sens, sans lien',linked:'Fiches liées',more:n=>`Afficher ${n} de plus`,
+topics:'Sujets',guides:n=>`${n} fiches`,area:'Thème',lifeT:'Que se passe-t-il dans votre vie ?',lifeP:'Service-Public propose un guide pas à pas pour ces 22 événements. Choisissez-en un, puis votre situation : la carte trace votre parcours.',
+off:'Guide officiel « Comment faire si »',sends:(n,t)=>`${n} fiches dans ${t} thème${t>1?'s':''}.`,mine:'Choisissez votre situation pour garder seulement vos fiches.',allc:'Le guide officiel couvre tous les cas : vous n’aurez pas besoin de toutes ces fiches.',any:'Tous les cas',
+from:'De',to:'À',pickA:'Cherchez, ou cliquez sur une lumière',swap:'Au hasard',apart:n=>n===1?'Directement liées':`${n} liens d’écart`,avg:'En moyenne, 4 liens séparent deux fiches. La paire la plus éloignée en compte 10.',connP:'Choisissez deux fiches. La carte trouve la plus courte chaîne de liens entre elles.',follow:'Suivre la chaîne',again:'Suivre encore',nochain:'Aucune chaîne de liens ne relie ces deux fiches.',connG:'Relier à une autre fiche',same:'Choisissez deux fiches différentes.',
+fr1:(a,b)=>`${a} fiches sur ${b} mises à jour en 2026`,fr2:'C’est presque la moitié, au 25 octobre. Les lumières s’allument dans l’ordre des dates.',play:'Rejouer l’année',byA:'Part mise à jour, par thème',most:'Les sujets qui ont le plus changé',last:'Dernières mises à jour',topicK:'Sujet',areaK:'Thème',prev:'Précédente',nextS:'Fiche suivante',whole:'Voir tout le parcours',gen:'Pour commencer',none:'Aucune fiche ne correspond.',
+res:n=>`${n} fiches correspondent`,frnote:'',load:'Ouverture des fiches…',fail:'La carte n’a pas pu se charger. Rechargez la page.',nogl:'Ce navigateur ne peut pas afficher la carte (WebGL 2 requis).',step:(a,b)=>`${a} sur ${b}`,
+aboutH:'À propos de cette carte',aboutB:[
+'Chaque lumière est une fiche de Service-Public, le site d’information de l’administration française. Plus la lumière est grande, plus la fiche est longue.',
+'Les fiches qui parlent de sujets proches sont voisines. Un modèle de langue a transformé chaque texte en nombres, puis une seconde méthode (t-SNE) les a disposés sur un plan. Les distances au sein d’un quartier ont un sens ; entre zones éloignées, elles sont approximatives.',
+'Les fils sont les liens présents dans les fiches elles-mêmes. Un parcours de vie suit les liens du guide officiel « Comment faire si », dans l’ordre du texte. Quand vous choisissez une situation, les fiches données seulement pour une autre situation sont retirées.',
+'« Relier deux fiches » trouve la plus courte chaîne de liens, suivis dans les deux sens. 2 814 des 2 918 fiches sont ainsi toutes reliées entre elles.',
+'86 recherches guidées sans texte ne sont pas affichées. Le nombre de mots couvre tous les cas décrits dans une fiche : un lecteur n’en lit qu’une partie.'],
+src:'Données : Service-Public (DILA), export du 25 octobre 2026, Licence Ouverte 2.0. Projet personnel de Youssef Khazal, ce n’est pas un site officiel. Pour toute décision, consultez la fiche officielle.',code:'Démarches FR sur GitHub'}};
+const TH=[['Work and training','#5b9dff'],['Money, tax, consumer rights','#ffc857'],['Family and school','#ff7f9f'],['Housing','#ff9152'],['Health and social support','#3fdcb8'],['Justice','#b394ff'],['Transport','#94e35a'],['ID, citizenship, elections','#6fe3ff'],['Foreigners and Europe','#ff6ad5'],['Associations','#dfe67f'],['Leisure, sport, culture','#d9b08c']];
+const LIFE={F14128:'I am moving within France',F15913:'I am buying a home',F16123:'I want a mortgage',F16225:'I am becoming a parent',F16507:'Someone close to me has died',F1700:'I want to work in the public service',F17556:'I am looking for a job',F17649:'I am planning my estate',F17904:'I am preparing for retirement',F24610:'My child has a disability',F2485:'I am moving abroad',F31029:'I have a disability',F3109:'I am starting an association',F31613:'My association is holding an event',F32823:'I am returning to France after living abroad',F33362:'I am separating from my partner',F33959:'I am a victim of a terrorist attack, or close to one',F34635:'I am leaving my parents’ home',F37904:'I live abroad',F39004:'I want to do a work-study programme',F39617:'I am supporting my child aged 15 to 18',F601:'I need childcare'};
+const OPT={"Je suis locataire": "I rent", "Je suis propriétaire": "I own", "Appartement": "Apartment", "Maison": "House", "Pendant la grossesse": "During pregnancy", "Après la naissance": "After the birth", "La personne décédée était votre époux ou épouse": "Husband or wife", "La personne décédée était votre partenaire de Pacs": "Civil partner", "La personne décédée était votre concubin ou concubine": "Unmarried partner", "La personne décédée était votre père ou votre mère": "Parent", "La personne décédée était votre enfant": "Child", "Français": "French", "Européen (EEE, Suisse, Monaco, Andorre)": "European", "Étranger (autre pays)": "Another nationality", "Je recherche un 1er emploi": "First job", "J'ai déjà travaillé (avec contrat de travail)": "I have worked before", "Votre enfant est mineur": "Under 18", "Votre enfant est majeur": "18 or over", "EEE ou Suisse": "EEA or Switzerland", "Ailleurs": "Elsewhere", "Vous êtes locataire": "I rent", "Vous êtes propriétaire du logement que vous occupez": "I own my home", "Cas général": "General case", "Alsace-Moselle": "Alsace-Moselle", "Avant de rentrer": "Before returning", "Une fois en France": "Once in France", "Mariage": "Married", "Pacs": "Pacs", "Concubinage": "Living together", "Victime": "Victim", "Proche d'une victime blessée": "Close to an injured victim", "Proche d'une victime décédée": "Close to a victim who died", "Étudiant / apprenti / alternant": "Student or apprentice", "Autre": "Other", "Logement du Crous (logement social)": "Student housing (Crous)", "Chambre meublée chez l'habitant": "Room in a home", "Logement d'un propriétaire": "Private landlord", "Pour un majeur": "Adult", "Pour un mineur": "Under 18", "Contrat de professionnalisation": "Professional training contract", "Contrat d'apprentissage": "Apprenticeship contract"};
+const OPTF={"La personne décédée était votre époux ou épouse": "Époux ou épouse", "La personne décédée était votre partenaire de Pacs": "Partenaire de Pacs", "La personne décédée était votre concubin ou concubine": "Concubin ou concubine", "La personne décédée était votre père ou votre mère": "Père ou mère", "La personne décédée était votre enfant": "Enfant", "Vous êtes propriétaire du logement que vous occupez": "Vous êtes propriétaire", "Logement du Crous (logement social)": "Logement du Crous"};
+const FUN=['F34920','F31475','F22481','F34630','F14153','F1618','F34877','F2117','F32437','F1421','F2118','F31404','F15819','F24028','F1227'];
+const LORD=['F34635','F16225','F15913','F14128','F17556','F33362','F2485','F32823','F17904','F16507','F601','F16123','F17649','F39004','F39617','F31029','F24610','F1700','F37904','F3109','F31613','F33959'];
+/* English words people type, and the French words the guides use */
+const SYN={passport:'passeport',rent:'loyer',tenant:'locataire',landlord:'bailleur',lease:'bail',housing:'logement',home:'logement',house:'logement',apartment:'logement',tax:'impot',return:'declaration|retour',cats:'chat',dogs:'chien',tattoo:'tatouage',pool:'piscine',taxes:'impot',income:'revenu',driving:'conduire',license:'permis',licence:'permis',car:'vehicule',residence:'sejour',permit:'permis|titre',visa:'visa',work:'travail',job:'emploi',employment:'emploi',unemployment:'chomage',retirement:'retraite',pension:'retraite',marriage:'mariage',wedding:'mariage',divorce:'divorce',birth:'naissance',baby:'naissance',pregnancy:'grossesse',pregnant:'grossesse',child:'enfant',children:'enfant',school:'ecole|scolarite',university:'superieur',student:'etudiant',scholarship:'bourse',health:'sante|maladie',insurance:'assurance',doctor:'medecin',hospital:'hopital|hospitalisation',disability:'handicap',death:'deces',funeral:'obseques',inheritance:'succession|heritage',will:'testament',nationality:'nationalite',citizenship:'nationalite',asylum:'asile',refugee:'refugie',foreigner:'etranger',foreign:'etranger',abroad:'etranger',vote:'vote|electoral',voting:'vote|electoral',election:'election',dog:'chien',cat:'chat',pet:'animal',bank:'bancaire|banque',loan:'credit|pret',mortgage:'immobilier',debt:'surendettement|dette',dismissal:'licenciement',fired:'licenciement',holiday:'conges',holidays:'conges',vacation:'conges',leave:'conge',salary:'salaire',wage:'salaire',contract:'contrat',resignation:'demission',lawyer:'avocat',court:'tribunal',complaint:'plainte',theft:'vol',fine:'amende',moving:'demenagement',move:'demenagement',identity:'identite',card:'carte',name:'nom',adoption:'adoption',train:'train',flight:'avion',plane:'avion',bike:'velo',weapon:'arme',fishing:'peche',hunting:'chasse',neighbour:'voisin',neighbor:'voisin',noise:'bruit',electricity:'electricite',water:'eau',phone:'telephone',internet:'internet',apprentice:'apprenti',apprenticeship:'apprentissage',training:'formation',family:'famille|familial',childcare:'garde',minimum:'minimum',study:'etudes',studies:'etudes',tv:'television',prison:'prison',association:'association',volunteer:'benevole',copy:'copie'};
+
+/* ---------- small helpers ---------- */
+const $=i=>document.getElementById(i),norm=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/œ/g,'oe').replace(/[’']/g,' ');
+const el=(t,p={},...k)=>{const e=document.createElement(t);for(const a in p)a in e?e[a]=p[a]:e.setAttribute(a,p[a]);e.append(...k.filter(x=>x!=null));return e};
+const clamp=(x,a,b)=>x<a?a:x>b?b:x,mix=(a,b,t)=>a+(b-a)*t,smooth=(a,b,x)=>{x=clamp((x-a)/(b-a),0,1);return x*x*(3-2*x)};
+const rgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255);
+const still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+let L=/^fr/i.test(navigator.language)?'fr':'en';const T=()=>TX[L],num=n=>n.toLocaleString(L==='fr'?'fr-FR':'en-GB');
+
+/* ---------- data ---------- */
+let got=0;
+async function load(f){const r=await fetch(f);if(!r.ok)throw Error(f);if(!r.body)return r.json();
+ const rd=r.body.getReader(),dec=new TextDecoder();let s='';for(;;){const{done,value}=await rd.read();if(done)break;got+=value.length;$('load').textContent=T().load+' '+num(Math.round(got/1024))+' KB';s+=dec.decode(value,{stream:true})}return JSON.parse(s+dec.decode())}
+
+async function start(){
+$('load').textContent=T().load;
+const [G0,LK,PT,TP,EN]=await Promise.all(['guides.json','links.json','paths.json','topics.json','english.json'].map(load));
+const ENG=new Map(EN);/* unofficial English for guide titles (by id) and life event headings (by French text) */
+const G=G0.map((g,i)=>({i,id:g[0],fr:g[1],en:ENG.get(g[0])||g[1],get t(){return this[L]},d:g[2],th:g[3],sb:g[4],w:g[5],m:g[6],x:g[7],y:g[8],kw:' '+norm(g[9]),near:g[10],nt:' '+norm(g[1])+' | '+norm(ENG.get(g[0])||''),nd:' '+norm(g[2]),r:2+Math.sqrt(g[5])/22,out:[],inn:[]}));
+const N=G.length,E=[];for(const[a,...bs]of LK)for(const b of bs){E.push([a,b]);G[a].out.push(b);G[b].inn.push(a)}
+for(const g of G){g.lk=[...new Set([...g.out,...g.inn])].sort((a,b)=>G[b].inn.length-G[a].inn.length);g.hue=g.th<0?[1,1,1]:rgb(TH[g.th][1]);g.css=g.th<0?'#ffffff':TH[g.th][1]}
+const THF=TP.slice(0,11).map(t=>t[0]),SB=TP.slice(11).map(([t,n,en],i)=>({i,th:t,fr:n,en,get n(){return this[L]},nt:' '+norm(n+' '+en),g:[]})),TG=THF.map(()=>[]);
+for(const g of G){if(g.th>=0)TG[g.th].push(g.i);if(g.sb>=0)SB[g.sb].g.push(g.i)}
+const PATH=new Map(PT.map(([i,g,o])=>[i,{g,o}])),byId=new Map(G.map(g=>[g.id,g.i]));
+const tn=i=>L==='fr'?THF[i].replace(', fondations et fonds de dotation',''):TH[i][0];
+const lname=g=>L==='en'&&LIFE[g.id]||g.t;
+/* the guides of one life event, for the situations chosen (f holds one choice per group, or null) */
+function steps(i,f=[]){const seen=new Set(),out=[];for(const[j,ch,...t]of PATH.get(i).o){if(seen.has(j)||t.some((x,k)=>f[k]!=null&&x>=0&&x!==f[k]))continue;seen.add(j);out.push([j,ch])}return out}
+for(const[i,p]of PATH){const n=steps(i).length;p.use=p.g.map((g,k)=>g.some((_,o)=>{const f=[];f[k]=o;return steps(i,f).length<n}))}
+/* shortest chain of links; among equals, the one that avoids the busiest guides */
+function chain(a,b){const d=new Int32Array(N).fill(-1),c=new Float32Array(N).fill(1e9),from=new Int32Array(N).fill(-1);d[a]=0;c[a]=0;let q=[a];
+ for(let k=1;q.length&&d[b]<0;k++){const nx=[];for(const u of q)for(const v of G[u].lk){if(d[v]<0){d[v]=k;nx.push(v)}if(d[v]===k){const w=c[u]+Math.log2(2+G[v].lk.length);if(w<c[v]){c[v]=w;from[v]=u}}}q=nx}
+ if(d[b]<0)return null;const o=[b];while(o[0]!==a)o.unshift(from[o[0]]);return o}
+const NEW=G.filter(g=>g.m>='2026'&&g.m<='2026-10-25').sort((a,b)=>a.m<b.m?-1:1).map(g=>g.i),isNew=new Set(NEW);
+const WORDS=G.reduce((a,g)=>a+g.w,0);
+/* where a group really lives: the member with most company, then the mean around it */
+function heart(ids,R){let b=0,bi=ids[0];for(const i of ids){let c=0;for(const j of ids)if((G[i].x-G[j].x)**2+(G[i].y-G[j].y)**2<R*R)c++;if(c>b){b=c;bi=i}}
+ let x=0,y=0,c=0;for(const j of ids)if((G[bi].x-G[j].x)**2+(G[bi].y-G[j].y)**2<R*R){x+=G[j].x;y+=G[j].y;c++}return[x/c,y/c]}
+const TC=TG.map(g=>heart(g,170));for(const s of SB){[s.x,s.y]=heart(s.g,60)}
+
+/* ---------- drawing surface ---------- */
+const cv=$('gl'),gl=cv.getContext('webgl2',{alpha:false,antialias:true,powerPreference:'high-performance'});
+if(!gl){$('load').textContent=T().nogl;return}
+const tc=$('tx'),c2=tc.getContext('2d');let W=0,H=0,D=1;
+const HEAD=`#version 300 es
+precision highp float;uniform vec2 uC,uO,uR;uniform float uK,uD,uT,uI,uA,uP;
+vec4 put(vec2 s){vec2 n=s/uR*2.-1.;return vec4(n.x,-n.y,0,1);}
+vec2 scr(vec2 p){return (p-uC)*uK+uO;}
+vec2 ctl(vec2 a,vec2 b){vec2 m=(a+b)*.5,d=b-a;return m*.84+vec2(-d.y,d.x)*.09;}
+vec2 bez(vec2 a,vec2 b,float t){vec2 c=ctl(a,b);return mix(mix(a,c,t),mix(c,b,t),t);}
+`;
+const FH=`#version 300 es
+precision highp float;out vec4 o;uniform float uD,uT,uK,uA,uP;
+`;
+function prog(v,f){const p=gl.createProgram();for(const[t,s]of[[gl.VERTEX_SHADER,HEAD+v],[gl.FRAGMENT_SHADER,FH+f]]){const h=gl.createShader(t);gl.shaderSource(h,s);gl.compileShader(h);if(!gl.getShaderParameter(h,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(h));gl.attachShader(p,h)}
+ gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));const u={};for(const n of['uC','uO','uR','uK','uD','uT','uI','uA','uP','uX'])u[n]=gl.getUniformLocation(p,n);return{p,u}}
+
+/* a guide: a light from far, a sheet of paper from near */
+const pDot=prog(`in vec2 p;in vec2 rq;in vec3 c;in float s;out vec2 d;out vec3 vc;flat out float R,S,Q;
+void main(){vec2 k=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;float e=clamp(uI*1.55-rq.y*.55,0.,1.);e=1.-pow(1.-e,3.);
+ float an=(1.-e)*2.6,ca=cos(an),sa=sin(an);vec2 pile=vec2(fract(rq.y*37.)-.5,fract(rq.y*91.)-.5)*vec2(46.,60.);
+ vec2 w=mix(pile,mat2(ca,sa,-sa,ca)*p,e);
+ R=max(rq.x*uK,1.25*uD);float h=R+min(R*3.4+7.*uD,46.*uD)*(.7+.5*s);d=k*h;vc=c;S=s*(1.+.10*sin(uT*1.3+rq.y*60.));Q=rq.y;gl_Position=put(scr(w)+d);}`,
+`in vec2 d;in vec3 vc;flat in float R,S,Q;
+float box(vec2 p,vec2 b,float r){vec2 q=abs(p)-b+r;return length(max(q,0.))+min(max(q.x,q.y),0.)-r;}
+void main(){float m=smoothstep(8.,17.,R/uD);vec2 b=vec2(.66,.87)*R;float g=mix(length(d)-R,box(d,b,.07*R),m);
+ float core=smoothstep(.8,-.8,g);vec3 lamp=mix(vc,vec3(1),.3*smoothstep(R,0.,length(d)));
+ vec3 pg=mix(vec3(.945,.95,.9),vc,.10);vec2 q=d/(R*.87);float ink=smoothstep(12.,24.,R/uD);
+ pg=mix(pg,vc*.92,step(q.y,-.66));
+ float ln=step(abs(fract((q.y+.48)/.2)-.5),.17)*step(-.48,q.y)*step(q.y,.72)*step(-.54,q.x)*step(q.x,.54-.5*fract(floor((q.y+.48)/.2)*.618+Q*7.));
+ pg=mix(pg,vec3(.32,.34,.46),ln*.55*ink);
+ float s=S;float dim=clamp(s,0.,1.);pg=mix(mix(vec3(.12,.13,.29),pg,.12),pg,smoothstep(.17,1.,s));lamp=mix(vec3(.15,.16,.34),lamp,smoothstep(.17,1.,s));vec3 col=mix(lamp,pg,m);
+ float halo=mix(.2,1.,smoothstep(1.6,8.,R/uD))*mix(1.,.62,smoothstep(10.,24.,R/uD))*exp(-max(g,0.)/(2.2*uD+min(R*.75,13.*uD)))*(1.-core)*.46*s*s;
+ float edge=clamp(1.-max(abs(d.x),abs(d.y))/(R+min(R*3.4+7.*uD,46.*uD)*(.7+.5*s)),0.,1.);
+ o=vec4(col*core*1.+vc*halo*min(edge*4.,1.),core*mix(1.,.96,m));}`);
+/* every link, as a fine thread */
+const SEG=14,pWeb=prog(`in vec2 a;in vec2 b;in vec3 ca;in vec3 cb;out vec4 v;
+void main(){float t=float(gl_VertexID)/${SEG}.;gl_Position=put(scr(bez(a,b,t)));float l=distance(a,b);v=vec4(mix(ca,cb,t),mix(1.,.22,smoothstep(40.,900.,l)));}`,
+`in vec4 v;void main(){o=vec4(v.rgb*v.a*uA,0);}`);
+/* light that travels on ordinary links */
+const pCar=prog(`in vec2 a;in vec2 b;in vec3 ca;in vec3 cb;in vec3 k;out vec2 d;out vec4 v;
+void main(){float l=distance(a,b),t=fract(uT*(26./(l+90.))*k.x+k.y);vec2 q=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;d=q;
+ v=vec4(mix(mix(ca,cb,t),vec3(1),.5),smoothstep(0.,.12,t)*smoothstep(1.,.88,t));gl_Position=put(scr(bez(a,b,t))+q*(3.2*uD+min(uK/uD,6.)*.5*uD));}`,
+`in vec2 d;in vec4 v;void main(){float r=length(d);o=vec4(v.rgb*(exp(-r*r*7.)-.0009)*v.a*uA,0);}`);
+/* the links of the chosen guide or path: broad beams with pulses. k = start delay, direction, seed */
+const RS=36,pRay=prog(`in vec2 a;in vec2 b;in vec3 ca;in vec3 cb;in vec3 k;out vec3 v;out float s;flat out vec4 g;
+void main(){float t=float(gl_VertexID>>1)/${RS}.,e=.01;vec2 p=scr(bez(a,b,t)),n=scr(bez(a,b,min(t+e,1.)))-scr(bez(a,b,max(t-e,0.)));n=length(n)>0.?normalize(vec2(-n.y,n.x)):vec2(0);
+ s=float(gl_VertexID&1)*2.-1.;v=vec3(t,k.z,clamp((uP-k.x)*1.15,0.,1.15));g=vec4(distance(a,b),k.y,0,0);gl_Position=put(p+n*s*7.*uD);}`.replace('out vec3 v;','out vec3 v;out vec3 cc;').replace('gl_Position','cc=mix(ca,cb,t);gl_Position'),
+`in vec3 v;in vec3 cc;in float s;flat in vec4 g;void main(){float r=mix(v.x,1.-v.x,g.y);float on=smoothstep(v.z,v.z-.05,r);if(v.z<=0.)on=0.;
+ float line=exp(-s*s*34.),glow=exp(-s*s*5.)-.0067;float f=fract(v.x*g.x/260.-uT*.42+v.y),pulse=pow(f,9.);
+ float head=exp(-pow((r-v.z)*16.,2.))*step(v.z,1.1);
+ vec3 c=cc*(line*.55+glow*.12)+mix(cc,vec3(1),.6)*(line*1.1+glow*.4)*pulse+vec3(1)*(line+glow*.6)*head*1.4;o=vec4(c*on*uA,0);}`);
+/* the comet that leads the camera when you follow a link */
+const pStar=prog(`in vec2 a;out vec2 d;void main(){vec2 q=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;d=q;gl_Position=put(a+q*46.*uD);}`,
+`in vec2 d;void main(){float r=length(d);float g=exp(-r*r*90.)*1.4+exp(-r*7.)*.8*smoothstep(1.,.6,r)+exp(-abs(d.y)*60.)*smoothstep(1.,0.,abs(d.x))*.7;o=vec4(vec3(.92,.95,1)*g*uA,0);}`);
+/* soft colour of each district, painted once */
+const pFog=prog(`in vec2 p;in vec3 c;out vec2 d;out vec3 v;void main(){vec2 q=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;d=q;v=c;vec2 w=(p+q*150.)/1300.;gl_Position=vec4(w.x,w.y,0,1);}`,
+`in vec2 d;in vec3 v;void main(){float r=dot(d,d);o=vec4(v*(exp(-r*4.)-.0183)*.052*step(r,1.),0);}`);
+const pSky=prog(`out vec2 w;out vec2 n;void main(){vec2 q=vec2((gl_VertexID&1)*4-1,(gl_VertexID>>1)*4-1);n=q;vec2 s=vec2(q.x*.5+.5,.5-q.y*.5)*uR;w=(s-uO)/uK+uC;gl_Position=vec4(q,0,1);}`,
+`in vec2 w;in vec2 n;uniform sampler2D uX;float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
+void main(){vec2 u=w/2600.+.5;vec3 f=texture(uX,u).rgb;f=f/(1.+f*1.1);vec3 b=vec3(.066,.070,.196);b*=1.-.32*dot(n,n)*.5;o=vec4(b+f*.34*uA+(h(gl_FragCoord.xy)-.5)/170.,1);}`);
+
+const buf=(d,u)=>{const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,d,u||gl.STATIC_DRAW);return b};
+function vao(P,list){const v=gl.createVertexArray();gl.bindVertexArray(v);for(const[n,b,size,stride=0,off=0]of list){const l=gl.getAttribLocation(P.p,n);if(l<0)continue;gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,size,gl.FLOAT,false,stride*4,off*4);gl.vertexAttribDivisor(l,1)}gl.bindVertexArray(null);return v}
+const rnd=(i,k=1)=>{const s=Math.sin(i*127.1+k*311.7)*43758.5453;return s-Math.floor(s)};
+/* draw long guides first so small ones stay visible */
+const ord=[...G].sort((a,b)=>b.r-a.r).map(g=>g.i),slot=new Int32Array(N);ord.forEach((i,k)=>slot[i]=k);
+const fA=new Float32Array(N*7);ord.forEach((i,k)=>{const g=G[i];fA.set([g.x,g.y,g.r,rnd(i),...g.hue],k*7)});
+const S=new Float32Array(N).fill(1),goal=new Float32Array(N).fill(1),when=new Float32Array(N),bA=buf(fA),bS=buf(S,gl.DYNAMIC_DRAW);
+const vDot=vao(pDot,[['p',bA,2,7,0],['rq',bA,2,7,2],['c',bA,3,7,4],['s',bS,1]]),vFog=vao(pFog,[['p',bA,2,7,0],['c',bA,3,7,4]]);
+const edge=(a,b,k)=>[G[a].x,G[a].y,G[b].x,G[b].y,...G[a].hue,...G[b].hue,...k];
+const EA=[['a',2,0],['b',2,2],['ca',3,4],['cb',3,7],['k',3,10]],evao=(P,b)=>vao(P,EA.map(([n,s,o])=>[n,b,s,13,o]));
+const vWeb=evao(pWeb,buf(new Float32Array(E.flatMap(([a,b])=>edge(a,b,[0,0,0]))))),CARS=520;
+const vCar=evao(pCar,buf(new Float32Array(Array.from({length:CARS},(_,i)=>{const[a,b]=E[Math.floor(rnd(i,5)*E.length)];return edge(a,b,[.6+rnd(i,6)*.9,rnd(i,7),0])}).flat())));
+const bRay=buf(new Float32Array(13),gl.DYNAMIC_DRAW),vRay=evao(pRay,bRay);let rayGain=1,rays=0,rayA=0,rayGoal=0,ray0=0,raySpan=1;
+const bStar=buf(new Float32Array(2),gl.DYNAMIC_DRAW),vStar=vao(pStar,[['a',bStar,2]]);
+{const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);const half=gl.getExtension('EXT_color_buffer_float')||gl.getExtension('EXT_color_buffer_half_float');
+ if(half)gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA16F,512,512,0,gl.RGBA,gl.HALF_FLOAT,null);else gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,512,512,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+ for(const[k,v]of[[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v);
+ const f=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t,0);gl.viewport(0,0,512,512);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);
+ gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);gl.useProgram(pFog.p);gl.bindVertexArray(vFog);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,N);gl.bindFramebuffer(gl.FRAMEBUFFER,null)}
+
+/* ---------- camera ---------- */
+const cam={x:0,y:0,k:.4,ox:0,oy:0},pad={l:0,r:0,t:0,b:0},padG={l:0,r:0,t:0,b:0};let fly=null,vel=null,ztar=null;
+const BX=[Math.min(...G.map(g=>g.x)),Math.max(...G.map(g=>g.x)),Math.min(...G.map(g=>g.y)),Math.max(...G.map(g=>g.y))];
+const small=()=>W<=820,KMAX=26;
+function pads(){const open=$('card').classList.contains('open'),tour=!$('tourbox').hidden,b=document.body.classList.contains('busy');
+ Object.assign(padG,small()?{l:0,r:0,t:open||tour?64:$('top').offsetHeight+10,b:open?H*.46+44:tour?$('tourbox').offsetHeight+80:76}:{l:open||tour?0:Math.min(300,W*.2)*(b?0:1),r:open?$('card').offsetWidth+20:0,t:0,b:tour?$('tourbox').offsetHeight+(W<=1000?84:36):0})}
+const area=()=>({w:W-padG.l-padG.r,h:H-padG.t-padG.b});
+function fitBox(x0,x1,y0,y1,m=.1,kmax=9){const a=area();return{x:(x0+x1)/2,y:(y0+y1)/2,k:Math.min(kmax,a.w*(1-m)/(x1-x0+1),a.h*(1-m)/(y1-y0+1))}}
+const fitIds=(ids,m=.22,kmax=9)=>fitBox(Math.min(...ids.map(i=>G[i].x-G[i].r)),Math.max(...ids.map(i=>G[i].x+G[i].r)),Math.min(...ids.map(i=>G[i].y-G[i].r)),Math.max(...ids.map(i=>G[i].y+G[i].r)),m,kmax);
+const home=()=>fitBox(...BX,.07);
+/* smooth zoom and pan in one movement (van Wijk and Nuij, 2003) */
+function flight(a,b,V){const w0=V/a.k,w1=V/b.k,dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy),r=1.3;
+ if(d<w0*1e-3){const s=Math.log(w1/w0)/r;return{S:Math.abs(s),at:t=>({x:mix(a.x,b.x,t),y:mix(a.y,b.y,t),k:V/(w0*Math.exp(r*s*t))})}}
+ const f=(i)=>{const w=i?w1:w0,q=(w1*w1-w0*w0+(i?-1:1)*r**4*d*d)/(2*w*r*r*d);return Math.log(Math.sqrt(q*q+1)-q)},r0=f(0),r1=f(1),s1=(r1-r0)/r;
+ return{S:Math.abs(s1),at:t=>{const s=t*s1,c=Math.cosh(r0),u=w0/(r*r*d)*(c*Math.tanh(r*s+r0)-Math.sinh(r0));return{x:a.x+u*dx,y:a.y+u*dy,k:V/(w0*c/Math.cosh(r*s+r0))}}}}
+function to(b,o={}){vel=ztar=null;if(still||o.jump){Object.assign(cam,b);Object.assign(pad,padG);fly=null;if(o.then)o.then();wake();return}
+ const f=flight({x:cam.x,y:cam.y,k:cam.k},b,Math.min(W,900));fly={f,t0:now,ms:o.ms||clamp(f.S*780,650,3000),link:o.link,then:o.then};wake()}
+const bezJ=(a,b,t)=>{const mx=(a.x+b.x)/2*.84-(b.y-a.y)*.09,my=(a.y+b.y)/2*.84+(b.x-a.x)*.09,q=1-t;return[q*q*a.x+2*q*t*mx+t*t*b.x,q*q*a.y+2*q*t*my+t*t*b.y]};
+const sx=x=>(x-cam.x)*cam.k+cam.ox,sy=y=>(y-cam.y)*cam.k+cam.oy;
+function zoomAt(px,py,f){const k=clamp((ztar?ztar.k:cam.k)*f,home().k*.6,KMAX);fly=null;ztar={k,px,py};wake()}
+
+/* ---------- light: which guides are lit ---------- */
+let webA=1,webGoal=1;
+function light(ids,o={}){const from=o.from,lit=ids&&(ids instanceof Set?ids:new Set(ids));webGoal=lit?(o.web??.12):1;
+ for(let i=0;i<N;i++){goal[slot[i]]=lit?(lit.has(i)?1.25:.17):1;when[slot[i]]=still?0:now+(from?Math.hypot(G[i].x-from.x,G[i].y-from.y)*.55:0)}wake()}
+function beams(list,span=900,gain=1){rayGain=gain;if(!list.length){rayGoal=0;wake();return}rays=list.length;gl.bindBuffer(gl.ARRAY_BUFFER,bRay);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(list.flatMap(l=>edge(...l))),gl.DYNAMIC_DRAW);rayGoal=1;rayA=1;ray0=now;raySpan=still?1:span;wake()}
+const star=g=>[...g.out.map(j=>[g.i,j,[0,0,rnd(j)]]),...g.inn.filter(j=>!g.out.includes(j)).map(j=>[j,g.i,[0,1,rnd(j)]])];
+
+/* ---------- what is chosen ---------- */
+let sel={v:'home'},hist=[],hover=-1,litSet=null;
+function busy(b){document.body.classList.toggle('busy',b)}
+function card(open){$('card').classList.toggle('open',open);$('card').classList.remove('tall');document.body.classList.toggle('carded',open);if(open)$('body').scrollTop=0}
+function setHash(h){try{history.replaceState(null,'',h?'#'+h:location.pathname+location.search)}catch{}}
+function show(n,o={}){if(!o.back&&sel.v!=='home')hist.push(sel);if(n.v==='home')hist=[];const old=sel;sel=n;endTour(o.tour);closeHits();
+ busy(n.v!=='home'||!!o.tour);card(n.v!=='home'&&!o.tour);$('back').hidden=!hist.length;pads();litSet=null;
+ if(n.v==='home'){light(null);beams([]);setHash('');to(home(),o)}
+ if(n.v==='about'||n.v==='events'){light(n.v==='events'?[...PATH.keys()]:null,{web:.5});beams([]);setHash('');litSet=n.v==='events'?new Set(PATH.keys()):null;to(home(),o)}
+ if(n.v==='area'){litSet=new Set(TG[n.i]);light(litSet,{from:{x:TC[n.i][0],y:TC[n.i][1]},web:.06});beams([]);setHash('');to(trim(TG[n.i]),o)}
+ if(n.v==='topic'){const s=SB[n.i];litSet=new Set(s.g);light(litSet,{from:s,web:.06});beams(E.filter(([a,b])=>litSet.has(a)&&litSet.has(b)).map(([a,b],i)=>[a,b,[0,0,rnd(i)]]),900,.4);setHash('');to(trim(s.g),o)}
+ if(n.v==='guide'){const g=G[n.i],b=star(g);litSet=new Set([n.i,...g.lk]);light(litSet,{from:g});beams(b);setHash(g.id);
+  const p=old.v==='guide'&&g.lk.includes(old.i)?G[old.i]:null;to({x:g.x,y:g.y,k:clamp(34/g.r,3.4,7.5)},{link:p&&[p,g],...o})}
+ if(n.v==='path'){const st=steps(n.i,n.f),g=G[n.i],seq=[n.i,...st.map(s=>s[0])];litSet=new Set(seq);light(litSet,{from:g,web:.05});
+  if(n.s==null){beams(seq.slice(1).map((j,k)=>[seq[k],j,[k*.5,0,rnd(k)]]),Math.min(700,5600/Math.max(1,seq.length*.5)));to(fitIds(seq,.16),o)}
+  else{const j=st[n.s][0],p=G[seq[n.s]];to({x:G[j].x,y:G[j].y,k:clamp(30/G[j].r,3,6.5)},{link:[p,G[j]]})}setHash(g.id)}
+
+ if(n.v==='chain'){const c=n.a!=null&&n.b!=null&&n.a!==n.b?n.c||(n.c=chain(n.a,n.b)):null,p=[n.a,n.b].filter(x=>x!=null);setHash('');
+  if(c){litSet=new Set(c);light(litSet,{from:G[n.a],web:.05});if(n.s==null||old.c!==c)beams(c.slice(1).map((j,k)=>[c[k],j,[k,0,rnd(k)]]),700);
+   if(n.s==null)to(fitIds(c,.24,6),o);else{const g=G[c[n.s]],q=n.s?G[c[n.s-1]]:null;to({x:g.x,y:g.y,k:clamp(26/g.r,2.6,5)},{link:q&&[q,g],...o})}}
+  else{litSet=p.length?new Set(p):null;light(litSet,{web:.5});beams([]);to(p.length?fitIds(p,.4,1.4):home(),o)}}
+ if(n.v==='fresh'){litSet=isNew;sweep();beams([]);setHash('');to(home(),o)}
+ render()}
+/* 2026: lights come on in date order */
+function sweep(){webGoal=.1;const t0=now+700;for(let i=0;i<N;i++){goal[slot[i]]=.17;when[slot[i]]=0;S[slot[i]]=Math.min(S[slot[i]],.4)}
+ for(const i of NEW){const m=G[i].m,d=(+m.slice(5,7)-1)*30.4+ +m.slice(8);goal[slot[i]]=1.3;when[slot[i]]=still?0:t0+d*19}wake()}
+/* walk the chain by itself, one link at a time */
+let walkT=0;function walk(){clearTimeout(walkT);const c=sel.c;let k=0;const go=()=>{if(sel.v!=='chain'||sel.c!==c)return;show({...sel,s:k},{back:1,then(){walkT=setTimeout(()=>{if(sel.v!=='chain'||sel.c!==c||sel.s!==k)return;k++;if(k<c.length)go();else show({...sel,s:null},{back:1})},still?1400:1100)}})};go()}
+/* leave out stragglers when framing a group */
+function trim(ids){if(ids.length<9)return fitIds(ids,.3,6);const[x,y]=heart(ids,90),d=i=>Math.hypot(G[i].x-x,G[i].y-y);return fitIds([...ids].sort((a,b)=>d(a)-d(b)).slice(0,Math.ceil(ids.length*.84)),.2,6)}
+
+/* ---------- the paper form ---------- */
+const row=(i,extra,fn)=>el('li',{},el('button',{onclick:fn||(()=>show({v:'guide',i}))},el('i',{style:`background:${G[i].css}`}),el('span',{textContent:PATH.has(i)?lname(G[i]):G[i].t}),el('em',{textContent:extra||''})));
+function rows(items,max,make){const u=el('ul',{className:'rows'}),out=[u];items.slice(0,max).forEach(x=>u.append(make(x)));if(items.length>max){const b=el('button',{className:'more',textContent:T().more(items.length-max),onclick(){items.slice(max).forEach(x=>u.append(make(x)));b.remove()}});out.push(b)}return out}
+const link=(t,n)=>el('button',{textContent:t,onclick:()=>show(n)});
+function render(){const t=T(),b=$('body'),w=$('where');b.textContent='';w.textContent='';const h=s=>el('h2',{textContent:s}),p=(s,c='')=>el('p',{textContent:s,className:c}),h3=s=>el('h3',{textContent:s});
+ if(sel.v==='guide'){const g=G[sel.i];if(g.th>=0){w.append(link(tn(g.th),{v:'area',i:g.th}));if(g.sb>=0)w.append(' › ',link(SB[g.sb].n,{v:'topic',i:g.sb}))}else w.append(t.off);
+  const ok=g.m&&g.m<='2026-10-25',dt=ok?new Date(g.m+'T12:00').toLocaleDateString(L==='fr'?'fr-FR':'en-GB',{month:'short',year:'numeric'}):'';
+  const f=(v,l)=>el('div',{},el('b',{textContent:v}),el('span',{textContent:l}));
+  b.append(h(g.t));if(L==='en')b.append(el('p',{className:'fr',lang:'fr',textContent:g.fr}));b.append(el('p',{lang:'fr',textContent:g.d}),el('div',{className:'facts'},f(num(g.w),t.words),f(num(g.lk.length),t.links),ok?f(dt,t.upd):null),
+   el('div',{className:'go'},el('a',{className:'p',href:'https://www.service-public.gouv.fr/particuliers/vosdroits/'+g.id,target:'_blank',rel:'noopener',textContent:t.read}),
+    PATH.has(g.i)?el('button',{textContent:t.whole,onclick:()=>show({v:'path',i:g.i})}):el('button',{textContent:t.all,onclick(){$('card').classList.remove('tall');beams(star(g));to(fitIds([g.i,...g.lk],.14))}}),el('button',{textContent:t.connG,onclick:()=>show({v:'chain',a:g.i})})),
+   t.frnote?p(t.frnote,'fr note'):null,h3(t.linked),...rows(g.lk,8,i=>row(i)),h3(t.near),...rows(g.near,5,i=>row(i)))}
+ if(sel.v==='area'){const ts=SB.filter(s=>s.th===sel.i).sort((a,b)=>b.g.length-a.g.length);w.append(t.area);
+  b.append(h(tn(sel.i)),p(t.guides(num(TG[sel.i].length))),h3(t.topics),...rows(ts,14,s=>el('li',{},el('button',{onclick:()=>show({v:'topic',i:s.i})},el('i',{style:`background:${TH[s.th][1]}`}),el('span',{textContent:s.n}),el('em',{textContent:s.g.length})))))}
+ if(sel.v==='topic'){const s=SB[sel.i];w.append(link(tn(s.th),{v:'area',i:s.th}));b.append(h(s.n),p(t.guides(num(s.g.length))),...rows([...s.g].sort((a,b)=>G[b].inn.length-G[a].inn.length),30,i=>row(i)))}
+ if(sel.v==='events'){w.append(t.life);b.append(h(t.lifeT),p(t.lifeP),...rows(LORD.map(i=>byId.get(i)),22,i=>row(i,steps(i).length,()=>show({v:'path',i}))))}
+ if(sel.v==='path'){const g=G[sel.i],pg=PATH.get(sel.i),F0=sel.f||[],st=steps(sel.i,F0),k=sel.s,ar=new Set(st.map(s=>G[s[0]].th).filter(x=>x>=0)).size;w.append(link(t.life,{v:'events'}));
+  const step=s=>{show({v:'path',i:sel.i,f:sel.f,s},{back:1})};
+  b.append(h(lname(g)));if(L==='en')b.append(el('p',{className:'fr',lang:'fr',textContent:g.fr}));if(pg.use.some(Boolean)){b.append(p(t.mine));pg.g.forEach((op,q)=>{if(!pg.use[q])return;const set=v=>{const f=[...F0];f[q]=v;show({v:'path',i:sel.i,f},{back:1})};
+   b.append(el('div',{className:'chips'},el('button',{textContent:t.any,ariaPressed:String(F0[q]==null),onclick:()=>set(null)}),...op.map((x,o)=>el('button',{textContent:L==='en'?OPT[x]||x:OPTF[x]||x,ariaPressed:String(F0[q]===o),onclick:()=>set(o)}))))})}
+  b.append(el('p',{className:'big',textContent:t.sends(st.length,ar)}));if(!F0.some(x=>x!=null))b.append(p(t.allc,'fr'));
+  b.append(el('div',{className:'go'},el('button',{className:'p',textContent:t.nextS+' ('+t.step(k==null?1:(k+1)%st.length+1,st.length)+')',onclick:()=>step(k==null?0:(k+1)%st.length)}),k==null?el('a',{href:'https://www.service-public.gouv.fr/particuliers/vosdroits/'+g.id,target:'_blank',rel:'noopener',textContent:t.read}):el('button',{textContent:t.whole,onclick:()=>step(null)})));
+  let last=null,u=null,cur=null;st.forEach(([j,c],n)=>{const hd=c?(L==='en'?ENG.get(c)||c:c):t.gen;if(hd!==last){b.append(h3(hd));u=el('ul',{className:'rows'});b.append(u);last=hd}
+   const r=row(j,'',()=>n===k?show({v:'guide',i:j}):step(n));if(n===k){r.firstChild.className='now';cur=r}u.append(r)});
+  if(cur)requestAnimationFrame(()=>{b.scrollTop=cur.offsetTop-b.offsetTop-b.clientHeight*.35})}
+ if(sel.v==='chain'){w.append(t.conn);b.append(el('div',{className:'ends'},slotBox('a'),slotBox('b')));const c=sel.c,both=sel.a!=null&&sel.b!=null;
+  const luck=el('button',{textContent:t.swap,onclick:surprise});
+  if(both&&c){b.append(h(t.apart(c.length-1)),el('div',{className:'go'},el('button',{className:'p',textContent:sel.s==null?t.follow:t.again,onclick:walk}),luck));const u=el('ul',{className:'rows chain'});
+   c.forEach((i,n)=>{const l=row(i,'',()=>sel.s===n?show({v:'guide',i}):(clearTimeout(walkT),show({...sel,s:n},{back:1})));if(sel.s===n)l.firstChild.className='now';u.append(l)});b.append(u,p(t.avg,'fr'))}
+  else b.append(p(both?(sel.a===sel.b?t.same:t.nochain):t.connP),el('div',{className:'go'},luck))}
+ if(sel.v==='fresh'){w.append(t.fresh);b.append(h(t.fr1(num(NEW.length),num(N))),p(t.fr2),el('div',{className:'go'},el('button',{className:'p',textContent:t.play,onclick(){sweep();to(home())}})),h3(t.byA));
+  TG.map((g,i)=>[g.filter(x=>isNew.has(x)).length/g.length,i]).sort((a,b)=>b[0]-a[0]).forEach(([q,i])=>b.append(el('button',{className:'barr',onclick:()=>show({v:'area',i})},el('span',{textContent:tn(i)}),el('b',{textContent:Math.round(q*100)+'%'}),el('i',{},el('i',{style:`width:${q*100}%`})))));
+  const ts=SB.filter(s=>s.g.length>=12).map(s=>[s.g.filter(x=>isNew.has(x)).length,s]).sort((a,b)=>b[0]/b[1].g.length-a[0]/a[1].g.length);
+  b.append(h3(t.most),...rows(ts.slice(0,6),6,([n,s])=>el('li',{},el('button',{onclick:()=>show({v:'topic',i:s.i})},el('i',{style:`background:${TH[s.th][1]}`}),el('span',{textContent:s.n}),el('em',{textContent:t.step(n,s.g.length)})))),
+   h3(t.last),...rows([...NEW].reverse().slice(0,40),8,i=>row(i,new Date(G[i].m+'T12:00').toLocaleDateString(L==='fr'?'fr-FR':'en-GB',{day:'numeric',month:'short'}))))}
+ if(sel.v==='about'){w.append('');b.append(h(t.aboutH),...t.aboutB.map(s=>p(s)),p(t.src),el('p',{},el('a',{href:'https://github.com/youssef-khazal/fr-admin-assistant',target:'_blank',rel:'noopener',textContent:t.code,style:'color:inherit;font-weight:600'})))}
+}
+/* one end of the chain: shows the guide, or a search field */
+function slotBox(k){const t=T(),v=sel[k],set=i=>{clearTimeout(walkT);show({v:'chain',a:sel.a,b:sel.b,[k]:i},{back:1})},lab=el('span',{textContent:t[k==='a'?'from':'to']});
+ if(v!=null)return el('div',{className:'end'},lab,el('button',{className:'val',textContent:PATH.has(v)?lname(G[v]):G[v].t,onclick:()=>set(null)}),el('button',{className:'ico',ariaLabel:'Clear',onclick:()=>set(null)},'×'));
+ const inp=el('input',{type:'text',id:'end-'+k,placeholder:t.pickA,autocomplete:'off',ariaLabel:t[k==='a'?'from':'to']}),u=el('ul',{className:'rows'});let first=null;
+ inp.oninput=()=>{const r=search(inp.value).slice(0,6);first=r[0];u.textContent='';r.forEach(i=>u.append(row(i,'',()=>set(i))))};inp.onkeydown=e=>{if(e.key==='Enter'&&first!=null)set(first)};
+ return el('div',{className:'end'},lab,inp,u)}
+function surprise(){clearTimeout(walkT);const ok=FUN.map(x=>byId.get(x)).filter(x=>x!=null),pop=G.filter(g=>g.inn.length>7&&g.t.length<70&&[0,1,3,6,7,10].includes(g.th)&&!/deces|deced|violen|licenci|mort|succession|penal|prison|surendett|expuls|accident|maladie|victime/.test(g.nt)).map(g=>g.i),R=a=>a[Math.floor(Math.random()*a.length)];let a,b,c;for(let n=0;n<60;n++){a=R(ok);b=R(Math.random()<.4?ok:pop);c=a===b?null:chain(a,b);if(c&&c.length>4)break}show({v:'chain',a,b},{back:sel.v==='chain'})}
+function words(){document.documentElement.lang=L;const t=T();for(const e of document.querySelectorAll('[data-t]'))e.textContent=t[e.dataset.t];for(const e of document.querySelectorAll('[data-tp]'))e.placeholder=t[e.dataset.tp];
+ $('sub').textContent=t.sub(num(N),num(E.length),(WORDS/1e6).toLocaleString(L==='fr'?'fr-FR':'en-GB',{maximumFractionDigits:0}));$('lang').textContent=t.other;render();if(!$('tourbox').hidden)say();alph.clear();wake()}
+
+/* ---------- search: the map answers while you type ---------- */
+let hits=[],hi=-1;
+function search(s){const tk=norm(s).split(/[^a-z0-9]+/).filter(x=>x.length>1||/\d/.test(x)).filter(x=>!/^(le|la|les|de|du|des|un|une|et|en|the|of|my|to|in|for|and|mon|ma|mes|how|comment|can|you|your|do|is|are|what|get|je|est)$/.test(x));if(!tk.length)return[];const full=' '+norm(s).trim();
+ const out=[];let need=Math.max(1,tk.length>2?tk.length-1:tk.length);for(;need&&!out.length;need--)
+ for(const g of G){let sc=0,c=0;for(const k of tk){let b=0;for(const v of[k,...(SYN[k]?SYN[k].split('|'):[])]){const q=' '+(v.length>4?v.replace(/(es|s|x)$/,''):v);let m=0;if(g.nt.includes(q))m=10+(g.nt.startsWith(q)||g.nt.includes('|'+q)?3:0)+(g.sb>=0&&SB[g.sb].nt.includes(q)?2:0);else if(g.kw.includes(q))m=3.5;else if(g.nd.includes(q))m=3;else if(PATH.has(g.i)&&(' '+norm(LIFE[g.id])).includes(' '+k))m=9;b=Math.max(b,m)}if(b){c++;sc+=b}}
+  if(c>=need)out.push([(full.length>6&&g.nt.includes(full)?12:0)+sc+Math.log2(1+g.inn.length)*1.2-g.t.length*.03-(/\?\s*$/.test(g.t)?3:0),g.i])}
+ return out.sort((a,b)=>b[0]-a[0]).map(x=>x[1])}
+function closeHits(){$('hits').hidden=true;$('q').setAttribute('aria-expanded','false');hi=-1}
+function typed(){const s=$('q').value;$('qx').hidden=!s;const u=$('hits');if(!s.trim()){closeHits();if(sel.v==='home'){light(null);litSet=null}return}
+ if(sel.v!=='home'||!$('tourbox').hidden)show({v:'home'});hits=search(s);hi=-1;u.textContent='';u.hidden=false;$('q').setAttribute('aria-expanded','true');busy(small());
+ const strong=new Set(hits.slice(0,400));litSet=hits.length?strong:null;light(hits.length?strong:null,{web:.1});
+ u.append(el('p',{textContent:hits.length?T().res(num(hits.length)):T().none}));
+ const tk=norm(s).split(/[^a-z0-9]+/).filter(x=>x.length>2);if(tk.length)SB.filter(b=>tk.every(k=>b.nt.includes(' '+k.replace(/s$/,'')))).sort((a,b)=>a.nt.length-b.nt.length).slice(0,2).forEach(b=>u.append(el('li',{role:'option'},el('button',{tabIndex:-1,onclick(){$('q').value='';$('qx').hidden=true;$('q').blur();show({v:'topic',i:b.i})}},el('i',{style:`background:${TH[b.th][1]};border-radius:2px`}),el('span',{},el('strong',{textContent:b.n}),el('small',{textContent:' '+T().topicK+', '+T().guides(b.g.length)}))))));
+ hits.slice(0,40).forEach(i=>u.append(el('li',{role:'option'},el('button',{tabIndex:-1,onclick:()=>pick(i)},el('i',{style:`background:${G[i].css}`}),el('span',{textContent:PATH.has(i)?lname(G[i]):G[i].t})))));
+ pads();to(hits.length&&hits.length<400?trimTop(hits.slice(0,60)):home(),{ms:900})}
+const trimTop=ids=>{const b=trim(ids),h=home();b.k=Math.min(b.k,h.k*2.6);return b};
+function pick(i){$('q').value='';$('qx').hidden=true;$('q').blur();show(PATH.has(i)?{v:'path',i}:{v:'guide',i})}
+let tq=0;$('q').addEventListener('input',()=>{clearTimeout(tq);tq=setTimeout(typed,140)});
+$('q').addEventListener('keydown',e=>{const li=[...$('hits').querySelectorAll('li')];if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();if(!li.length)return;hi=(hi+(e.key==='ArrowDown'?1:-1)+li.length)%li.length;li.forEach((l,n)=>{l.classList.toggle('on',n===hi);l.setAttribute('aria-selected',n===hi)});li[hi].scrollIntoView({block:'nearest'})}
+ if(e.key==='Enter'){clearTimeout(tq);if($('q').value.trim()){if(!li.length)typed();if(hi>=0)li[hi].firstChild.click();else if(hits.length)pick(hits[0])}}});
+$('qx').onclick=()=>{$('q').value='';typed();show({v:'home'});$('q').focus()};
+
+/* ---------- tour: things to see ---------- */
+const most=[...G].sort((a,b)=>b.inn.length-a.inn.length)[0],long=[...G].sort((a,b)=>b.w-a.w)[0],baby=byId.get('F16225'),big=TG.map((g,i)=>[g.length,i]).sort((a,b)=>b[0]-a[0])[0];
+const babyA=new Set(steps(baby).map(s=>G[s[0]].th).filter(x=>x>=0)).size;
+const PJ=chain(byId.get('F34920'),byId.get('F31475')).length-1;
+const TOUR=[
+ {go:o=>show({v:'home'},o),en:[`${num(N)} guides, one map`,'Each light is one official guide. The ones that talk about the same things sit side by side, and the threads are the links between them.'],fr:[`${num(N)} fiches, une carte`,'Chaque lumière est une fiche officielle. Celles qui parlent du même sujet sont voisines, et les fils sont les liens entre elles.']},
+ {go:o=>show({v:'area',i:big[1]},o),en:['Work takes the most space',`${big[0]} guides are about jobs, contracts, leave and pensions. That is ${Math.round(big[0]/N*100)}% of everything.`],fr:['Le travail prend le plus de place',`${big[0]} fiches parlent d’emploi, de contrats, de congés et de retraite, soit ${Math.round(big[0]/N*100)} % de l’ensemble.`]},
+ {go:o=>show({v:'guide',i:most.i},{...o,wide:1}),en:['All roads lead to legal aid',`${most.inn.length} other guides point here. No guide receives more links than the one on legal aid.`],fr:['Tous les chemins mènent à l’aide juridictionnelle',`${most.inn.length} autres fiches renvoient ici. Aucune fiche ne reçoit plus de liens que celle sur l’aide juridictionnelle.`]},
+ {go:o=>show({v:'guide',i:long.i},o),en:['The longest guide has 52,530 words','It explains how to come back to France after living abroad, with a separate version for each situation.'],fr:['La plus longue fiche compte 52 530 mots','Elle explique comment rentrer en France après avoir vécu à l’étranger, avec une version pour chaque situation.']},
+ {go:o=>show({v:'chain',a:byId.get('F34920'),b:byId.get('F31475')},o),en:['From pigeons to jacuzzis',`Feeding pigeons and installing a jacuzzi are ${PJ} links apart. On average, any two guides are only 4 links apart.`],fr:['Des pigeons au jacuzzi',`${PJ} liens séparent « nourrir les pigeons » et « installer un jacuzzi ». En moyenne, deux fiches ne sont qu’à 4 liens l’une de l’autre.`]},
+ {go:o=>show({v:'fresh'},o),en:['It never stands still',`${num(NEW.length)} guides were updated in 2026, almost half of the map. Watch them light up from January to October.`],fr:['Rien n’est figé',`${num(NEW.length)} fiches ont été mises à jour en 2026, presque la moitié de la carte. Regardez-les s’allumer de janvier à octobre.`]},
+ {go:o=>show({v:'path',i:baby},o),en:[`One baby, up to ${steps(baby).length} guides`,`The official guide for new parents links to them all, across ${babyA} areas. Nobody needs every one, but everybody has to find theirs.`],fr:[`Un bébé, jusqu’à ${steps(baby).length} fiches`,`Le guide officiel des nouveaux parents y renvoie, dans ${babyA} thèmes. Personne n’a besoin de toutes, mais chacun doit trouver les siennes.`]}];
+let ti=0;function say(){const s=TOUR[ti][L];$('th').textContent=s[0];$('tp').textContent=s[1];$('tstep').textContent=T().step(ti+1,TOUR.length);$('tn').textContent=ti===TOUR.length-1?T().done:T().next}
+function tour(i){ti=i;$('tourbox').hidden=false;document.body.classList.add('touring');say();TOUR[i].go({tour:1});if(i===2)to(fitIds([most.i,...most.lk],.12))}
+function endTour(keep){if(keep)return;$('tourbox').hidden=true;document.body.classList.remove('touring')}
+$('bTour').onclick=()=>{hist=[];tour(0);$('tn').focus({preventScroll:true})};$('tn').onclick=()=>{if(ti<TOUR.length-1)tour(ti+1);else show({v:'home'})};$('tq').onclick=()=>show({v:'home'});
+
+/* ---------- controls ---------- */
+$('bConn').onclick=()=>show({v:'chain',a:byId.get('F34920'),b:byId.get('F31475')});$('bNew').onclick=()=>show({v:'fresh'});$('bLife').onclick=()=>show({v:'events'});$('about').onclick=()=>show({v:'about'});$('close').onclick=()=>show({v:'home'});
+$('back').onclick=()=>{const n=hist.pop();if(n)show(n,{back:1})};$('lang').onclick=()=>{L=L==='fr'?'en':'fr';words()};
+const mid=()=>[cam.ox,cam.oy];$('zi').onclick=()=>zoomAt(...mid(),1.8);$('zo').onclick=()=>zoomAt(...mid(),1/1.8);$('zh').onclick=()=>show({v:'home'});
+$('bar').addEventListener('click',e=>{if(small()&&!e.target.closest('button'))$('card').classList.toggle('tall')});
+addEventListener('keydown',e=>{if(e.key==='Escape'){if(document.activeElement===$('q')){$('q').value='';typed();$('q').blur()}show({v:'home'})}
+ if(document.activeElement!==cv)return;const s=90/cam.k,m={ArrowLeft:[-s,0],ArrowRight:[s,0],ArrowUp:[0,-s],ArrowDown:[0,s]}[e.key];if(m){e.preventDefault();to({x:cam.x+m[0],y:cam.y+m[1],k:cam.k},{ms:260})}if(e.key==='+'||e.key==='=')$('zi').click();if(e.key==='-')$('zo').click();if(e.key==='0')$('zh').click()});
+const ptr=new Map();let moved=0,pd=0,lastT=0;
+function hit(px,py){for(const b of boxes)if(px>b.x0-4&&px<b.x1+4&&py>b.y0-4&&py<b.y1+4)return b.o;let bd=1e9,bi=-1;const pal=still||matchMedia('(pointer:coarse)').matches?20:11;
+ for(const g of G){const d=Math.hypot(sx(g.x)-px,sy(g.y)-py)-g.r*cam.k;if(d<pal&&d+(litSet&&!litSet.has(g.i)?9:0)<bd){bd=d+(litSet&&!litSet.has(g.i)?9:0);bi=g.i}}return bi<0?null:{v:'guide',i:bi}}
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);ptr.set(e.pointerId,[e.clientX,e.clientY]);if(ptr.size===1)moved=0;pd=0;fly=null;ztar=null;vel=null;cv.classList.add('drag');wake()});
+cv.addEventListener('pointermove',e=>{const p=ptr.get(e.pointerId);if(!p){if(e.pointerType==='mouse'){const h=hit(e.clientX,e.clientY);cv.classList.toggle('hot',!!h);const n=h&&h.v==='guide'?h.i:-1;if(n!==hover){hover=n;if(sel.v==='home'&&!litSet)beams(n>=0?star(G[n]):[],600);wake()}}return}
+ const q=[e.clientX,e.clientY];if(ptr.size===1){const dx=q[0]-p[0],dy=q[1]-p[1];moved+=Math.abs(dx)+Math.abs(dy);if(moved>5){cam.x-=dx/cam.k;cam.y-=dy/cam.k;const dt=Math.max(1,e.timeStamp-lastT);vel=[mix(vel?vel[0]:0,dx/dt,.4),mix(vel?vel[1]:0,dy/dt,.4)]}lastT=e.timeStamp;ptr.set(e.pointerId,q)}
+ else{ptr.set(e.pointerId,q);moved=99;const[a,b]=[...ptr.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]),mx=(a[0]+b[0])/2,my=(a[1]+b[1])/2;if(pd){const k=clamp(cam.k*d/pd[0],home().k*.6,KMAX),wx=(pd[1]-cam.ox)/cam.k+cam.x,wy=(pd[2]-cam.oy)/cam.k+cam.y;cam.k=k;cam.x=wx-(mx-cam.ox)/k;cam.y=wy-(my-cam.oy)/k}pd=[d,mx,my];vel=null}wake()});
+function up(e){if(!ptr.delete(e.pointerId))return;pd=0;if(!ptr.size)cv.classList.remove('drag');if(e.type==='pointerup'&&!ptr.size&&moved<=5){vel=null;const h=hit(e.clientX,e.clientY);closeHits();if(h){if(h.v==='guide'&&sel.v==='chain'){clearTimeout(walkT);if(sel.a==null||sel.b==null){show({v:'chain',a:sel.a??h.i,b:sel.a==null?sel.b:h.i},{back:1});return}const n=sel.c?sel.c.indexOf(h.i):-1;if(n>=0){show({...sel,s:n},{back:1});return}}if(h.v==='guide'&&sel.v==='path'){const n=steps(sel.i,sel.f).findIndex(s=>s[0]===h.i);if(n>=0){show({v:'path',i:sel.i,f:sel.f,s:n},{back:1});return}}show(h.v==='guide'&&PATH.has(h.i)?{v:'path',i:h.i}:h)}else if(sel.v!=='home'||litSet)show({v:'home'},{});}
+ else if(e.timeStamp-lastT>80||still)vel=null;wake()}
+cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);cv.addEventListener('pointerleave',()=>{if(hover>=0){hover=-1;if(sel.v==='home')beams([])}});
+cv.addEventListener('wheel',e=>{e.preventDefault();zoomAt(e.clientX,e.clientY,Math.exp(-clamp(e.deltaY*(e.deltaMode?18:1),-140,140)*(e.ctrlKey?.012:.0028)))},{passive:false});
+
+/* ---------- names on the map ---------- */
+let boxes=[];const alph=new Map(),wrapC=new Map();
+function wrap(s,font,max,lines=3){const key=font+max+s;let r=wrapC.get(key);if(r)return r;c2.font=font;const w=s.split(' ');r=[];let l='';for(const x of w){const n=l?l+' '+x:x;if(c2.measureText(n).width>max&&l){r.push(l);l=x}else l=n}r.push(l);if(r.length>lines){r=r.slice(0,lines);r[lines-1]+='…'}r.w=Math.max(...r.map(x=>c2.measureText(x).width));if(wrapC.size>6000)wrapC.clear();wrapC.set(key,r);return r}
+const F={a:'"Familjen Grotesk","Trebuchet MS",sans-serif',b:'"Instrument Sans","Segoe UI",system-ui,sans-serif'};
+function names(dt){c2.setTransform(D,0,0,D,0,0);c2.clearRect(0,0,W,H);boxes=[];if(intro<.55)return false;const k=cam.k,used=[],cand=[],sm=small(),foc=litSet;
+ const add=(key,s,x,y,font,size,max,pri,col,o,dy,lines)=>{if(x<-160||x>W+160||y<-80||y>H+80)return;const on=(alph.get(key)||0)>.3?6:0;cand.push({key,s,x,y,font:`${font}`,size,max,pri:pri+on,col,o,dy,lines})};
+ const act=sel.v==='guide'?sel.i:sel.v==='path'&&sel.s!=null?steps(sel.i,sel.f)[sel.s][0]:sel.v==='chain'&&sel.s!=null&&sel.c?sel.c[sel.s]:-1;
+ const inA=sel.v==='area'?sel.i:-1,inT=sel.v==='topic'?sel.i:-1;
+ if(k<1.7&&!(sel.v==='guide'||sel.v==='path'&&!sm&&0)&&sel.v!=='topic')TC.forEach((c,i)=>{if(inA>=0&&i!==inA)return;if(foc&&sel.v==='home')return;if(sel.v==='path'||sel.v==='chain'&&sel.c)return;const z=sm?16:k>.9?25:21;add('t'+i,tn(i),sx(c[0]),sy(c[1]),`600 ${z}px ${F.a}`,z,sm?120:210,1000+TG[i].length,'#fff',{v:'area',i},0,3)});
+ if(k>(inA>=0?.5:.85)&&k<7.5&&(sel.v==='home'&&!foc||sel.v==='chain'&&!foc||inA>=0||inT>=0))for(const s of SB){if(inA>=0&&s.th!==inA||inT>=0&&s.i!==inT)continue;add('s'+s.i,s.n,sx(s.x),sy(s.y),`600 15px ${F.b}`,15,170,300+s.g.length,mixc(TH[s.th][1]),{v:'topic',i:s.i},0,3)}
+ const near=k>2.5;for(const g of G){const isA=g.i===act||g.i===hover,L0=foc&&foc.has(g.i);if(!isA&&!near&&!(L0&&foc.size<90&&k>(sel.v==='path'||sel.v==='events'||sel.v==='chain'?0:.5)))continue;if(!isA&&foc&&!L0)continue;
+  const X=sx(g.x),Y=sy(g.y);if(X<-120||X>W+120||Y<-60||Y>H+60)continue;const R=Math.max(g.r*k,2);add('g'+g.i,PATH.has(g.i)?lname(g):g.t,X,Y,`${isA?600:500} ${isA?16:14}px ${F.b}`,isA?16:14,isA?240:165,isA?9999:PATH.has(g.i)&&(sel.v==='events'||sel.v==='path')?500:sel.v==='chain'?600+(g.i===sel.a||g.i===sel.b?200:0):Math.min(200,g.inn.length)+(sel.v==='path'?40:0),isA?'#fff':'#dfe2f7',{v:'guide',i:g.i},R*(R>8?1.05:1)+5,isA?4:3)}
+ cand.sort((a,b)=>b.pri-a.pri);const seen=new Set();c2.textAlign='center';c2.textBaseline='top';c2.lineJoin='round';let live=false;
+ const solid=['top','foot','zoom','tourbox','card'].map(i=>$(i).getBoundingClientRect()).filter(b=>b.width&&b.left<W&&b.top<H).map(b=>({x0:b.left-6,x1:b.right+6,y0:b.top-4,y1:b.bottom+4}));
+ const draw=(c,a)=>{const lh=c.size*1.16;c2.globalAlpha=a;c2.font=c.font;c2.strokeStyle='#0c0d26e0';c2.lineWidth=5;c2.fillStyle=c.col;c.ls.forEach((l,n)=>{c2.strokeText(l,c.x,c.y0+n*lh);c2.fillText(l,c.x,c.y0+n*lh)})};
+ const rate=still?1:1-Math.exp(-dt/130),todo=[];
+ for(const c of cand){c.ls=wrap(c.s,c.font,c.max,c.lines);if(c.key[0]==='g'&&c.x>0&&c.x<W){const e=c.ls.w/2+8;c.x=clamp(c.x,e,Math.max(e,W-e))}const h=c.ls.length*c.size*1.16,tries=c.dy?[c.y+c.dy,c.y-c.dy-h]:c.key[0]==='t'?[c.y-h/2,c.y-h*1.3,c.y+h*.4,c.y-h*2,c.y+h*1.1]:[c.y-h/2,c.y-h*1.2];let ok=false;
+  for(const y0 of tries){const b={x0:c.x-c.ls.w/2-5,x1:c.x+c.ls.w/2+5,y0:y0-3,y1:y0+h+3,o:c.o};if([...used,...solid].some(u=>b.x0<u.x1&&b.x1>u.x0&&b.y0<u.y1&&b.y1>u.y0))continue;used.push(b);c.y0=y0;ok=true;break}
+  if(!ok)continue;seen.add(c.key);const a=mix(alph.get(c.key)||0,1,rate);alph.set(c.key,a);if(a<.98)live=true;todo.push([c,a])}
+ for(const x of[...alph.keys()])if(!seen.has(x))alph.delete(x);
+ for(let n=todo.length;n--;)draw(...todo[n]);c2.globalAlpha=1;boxes=used;return live}
+const mc={};const mixc=h=>mc[h]||(mc[h]='rgb('+rgb(h).map(v=>Math.round(mix(v,1,.55)*255)).join(',')+')');
+
+/* ---------- frame ---------- */
+let now=performance.now(),raf=0,intro=still?1:0,introT=0;
+function size(){D=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=tc.width=Math.round(W*D);cv.height=tc.height=Math.round(H*D);pads()}
+function use(P,A=1){gl.useProgram(P.p);const u=P.u;gl.uniform2f(u.uC,cam.x,cam.y);gl.uniform2f(u.uO,cam.ox*D,cam.oy*D);gl.uniform2f(u.uR,W*D,H*D);gl.uniform1f(u.uK,cam.k*D);gl.uniform1f(u.uD,D);gl.uniform1f(u.uT,still?0:now/1000%3600);gl.uniform1f(u.uI,intro);gl.uniform1f(u.uA,A);gl.uniform1f(u.uP,(now-ray0)/raySpan)}
+function wake(){if(!raf)raf=requestAnimationFrame(frame)}
+function frame(t){raf=0;const dt=Math.min(60,Math.max(1,t-now));now=t;let live=!still;
+ if(intro<1){if(!introT)introT=t;intro=clamp((t-introT)/2600,0,1);live=true}
+ let head=null;
+ if(fly){const p=clamp((t-fly.t0)/fly.ms,0,1),e=p<.5?4*p*p*p:1-(-2*p+2)**3/2;Object.assign(cam,fly.f.at(e));if(fly.link){const h=clamp(p*1.35,0,1),q=h<.5?2*h*h:1-(-2*h+2)**2/2;head=[bezJ(fly.link[0],fly.link[1],q),smooth(1,.8,p)*smooth(0,.06,p)]}live=true;if(p>=1){const f=fly.then;fly=null;if(f)f()}}
+ else if(ztar){const wx=(ztar.px-cam.ox)/cam.k+cam.x,wy=(ztar.py-cam.oy)/cam.k+cam.y,a=still?1:1-Math.exp(-dt/85);cam.k*=(ztar.k/cam.k)**a;cam.x=wx-(ztar.px-cam.ox)/cam.k;cam.y=wy-(ztar.py-cam.oy)/cam.k;if(Math.abs(ztar.k/cam.k-1)<.002)ztar=null;live=true}
+ else if(vel&&!ptr.size){cam.x-=vel[0]*dt/cam.k;cam.y-=vel[1]*dt/cam.k;const f=Math.exp(-dt/260);vel=[vel[0]*f,vel[1]*f];if(Math.hypot(...vel)<.01)vel=null;live=true}
+ cam.x=clamp(cam.x,BX[0]-100,BX[1]+100);cam.y=clamp(cam.y,BX[2]-100,BX[3]+100);
+ const pr=still?1:1-Math.exp(-dt/190);for(const s in pad)pad[s]=mix(pad[s],padG[s],pr);cam.ox=(W+pad.l-pad.r)/2;cam.oy=(H+pad.t-pad.b)/2;
+ const sr=still?1:1-Math.exp(-dt/170);for(let i=0;i<N;i++)if(t>=when[i])S[i]+=(goal[i]-S[i])*sr;
+ webA=mix(webA,webGoal,sr);rayA=rayGoal?1:mix(rayA,0,sr);
+ gl.viewport(0,0,cv.width,cv.height);gl.disable(gl.BLEND);use(pSky,smooth(.5,1,intro)*mix(.45,1,webA));gl.bindVertexArray(null);gl.drawArrays(gl.TRIANGLES,0,3);
+ gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);const wa=smooth(.72,1,intro)*webA*mix(.055,.16,smooth(.4,2.4,cam.k));
+ use(pWeb,wa);gl.bindVertexArray(vWeb);gl.drawArraysInstanced(gl.LINE_STRIP,0,SEG+1,E.length);
+ if(!still){use(pCar,smooth(.9,1,intro)*mix(.12,.85,webA));gl.bindVertexArray(vCar);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,CARS)}
+ if(rays&&rayA>.01){const crowd=clamp(20/rays,.09,1);use(pRay,rayGain*rayA*mix(crowd,1,.12));if(still)gl.uniform1f(pRay.u.uP,1e3);gl.bindVertexArray(vRay);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,(RS+1)*2,rays)}
+ gl.bindBuffer(gl.ARRAY_BUFFER,bS);gl.bufferSubData(gl.ARRAY_BUFFER,0,S);use(pDot);gl.bindVertexArray(vDot);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,N);
+ if(head){gl.bindBuffer(gl.ARRAY_BUFFER,bStar);gl.bufferSubData(gl.ARRAY_BUFFER,0,new Float32Array([sx(head[0][0])*D,sy(head[0][1])*D]));use(pStar,head[1]);gl.bindVertexArray(vStar);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,1)}
+ if(sel.v==='home')document.body.classList.toggle('deep',cam.k>home().k*1.4);if(names(dt))live=true;if(live&&!document.hidden)wake()}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)wake()});
+cv.addEventListener('webglcontextlost',e=>e.preventDefault());cv.addEventListener('webglcontextrestored',()=>location.reload());
+const ro=new ResizeObserver(()=>{const w=W;size();if(sel.v==='home'&&!litSet)to(home(),{jump:1});wake()});ro.observe(document.documentElement);
+document.fonts?.ready.then(()=>{wrapC.clear();wake()});
+function route(){const i=byId.get(decodeURIComponent(location.hash.slice(1)));if(i!=null&&!(sel.i===i))show(PATH.has(i)?{v:'path',i}:{v:'guide',i})}
+addEventListener('hashchange',route);
+size();words();to(home(),{jump:1});$('load').classList.add('off');wake();
+if(location.hash)setTimeout(route,still?0:2300);
+self.__map={search,chain,steps,byId,NEW,cam,G,show,tour,get busy(){return!!fly},get sel(){return sel},boxes:()=>boxes,sx,sy};
+}
+start().catch(e=>{console.error(e);$('load').textContent=T().fail});
+}
+</script>
+</body>
+</html>
